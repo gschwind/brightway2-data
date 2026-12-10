@@ -25,10 +25,15 @@ else:
 
 class PickleField(BlobField):
     def db_value(self, value):
-        return super(PickleField, self).db_value(pickle.dumps(value, protocol=4))
+        # the byte 0xC0 cannot be the first bit of any pickle data
+        return super(PickleField, self).db_value(b'\xc0'+zstd.compress(pickle.dumps(value, protocol=4)))
 
     def python_value(self, value):
-        return pickle.loads(bytes(value))
+        data = bytes(value)
+        if len(data)>0 and data[0] == 0xC0:
+            return pickle.loads(zstd.decompress(data[1:]))
+        else:
+            return pickle.loads(data)
 
 
 #: Table of zstd dictionaries used by ``CompressedJSONField``. Every file with such a field
